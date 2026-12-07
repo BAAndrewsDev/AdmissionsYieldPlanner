@@ -50,16 +50,20 @@ once (four rows). `data/tier_inputs.csv` stores yields and tuition for the
 eight group-tier combinations, without repeated applicant counts.
 The older `data/admissions_inputs.csv` is retained as a legacy snapshot and
 is no longer read by the app. The waitlist target uses half-up rounding of
-each group's pool once; a 10% target allows up to 1,200 waitlisted applicants. All rates and shares use fractions, not percentages
+each group's pool once; a 10% target allows up to 1,500 waitlisted applicants. All rates and shares use fractions, not percentages
 in the data files; the app shows yields as percentages.
 
-Default "even baseline" (set 2026-12-06, illustrative): 1,000 in-state male,
-1,000 in-state female, 5,000 out-of-state male and 5,000 out-of-state female
-applicants (12,000 total). Yields are 40% DA / 30% GA for in-state groups and
-10% DA / 5% GA for out-of-state groups. Settings are 1,000 beds, 500 Direct
-Admit seats, 10% waitlist, at least 50% in-state per tier, a 50-55% female
-band per tier, and no minimum share per group (0%, off by default). The app's sidebar
-reads these defaults from `data/scenario_settings.json`.
+Restored illustrative baseline: 3,000 in-state male, 3,750 in-state female,
+3,750 out-of-state male, and 4,500 out-of-state female applicants (15,000
+total). GA yields are 35%, 26%, 8%, and 6%, respectively; DA yields are
+1.5 times those rates. Settings are 1,000 beds, 700 Direct Admit seats,
+a 10% waitlist target, at least 55% in-state per tier, a 45-55% female band
+per tier, and no minimum share per group (0%, off by default). The app reads
+the original pools from `data/applicant_pools.csv`, rates from
+`data/tier_inputs.csv`, and settings from `data/scenario_settings.json`.
+These are the original small baseline inputs, not yields calculated from
+the large synthetic dataset. The previously described 12,000-applicant
+"even baseline" is not the default supplied in this branch.
 This app's data folder contains the completed dataset used by the model.
 
 ## Model
