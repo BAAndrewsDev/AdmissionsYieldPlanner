@@ -66,9 +66,10 @@ if "last" in st.session_state:
     previous_result = st.session_state["last"][0]
     if previous_result.get("ok") and ("ga_consideration_pool" not in previous_result["plan"]
                                       or "da_target" not in previous_result
-                                      or previous_result.get("applicant_evaluation_version") != 2):
+                                      or previous_result.get("applicant_evaluation_version") != 3):
         st.session_state.pop("last", None)
         st.session_state.pop("sweep", None)
+        st.session_state.pop("saved", None)
         st.info("The model has been updated since your last solve. Please solve again with the updated inputs.")
 
 with st.sidebar:
@@ -181,15 +182,15 @@ with status_col:
     if not r["ok"]:
         st.error("Infeasible" if r["status"] == "Infeasible" else r["status"])
     elif r["optimal"]:
-        st.success("Optimal")
+        st.success("Optimal within solver tolerances")
     else:
-        st.warning(f"{r['status']}: feasible incumbent, not a certified optimum. Gap {r['mip_gap']:.2%}.")
+        st.warning(f"Feasible incumbent; the DA-first/revenue optimum is not certified. Stage 2 status: {r['status']}; Stage 2 gap {r['mip_gap']:.2%}.")
 with objective_col:
     st.subheader("Objective Value")
     if r["ok"]:
         st.metric("Expected Tuition Revenue",f"${r['revenue']:,.2f}")
         if "da_target" in r:
-            st.caption(f"DA-first: Direct Admit expected enrollment is maximized first ({r['da_target']:,.2f}), then tuition revenue is maximized with DA held at that level. Ties are then broken by splitting men and women within each residency in proportion to their applicant pools, which does not change revenue.")
+            st.caption(f"DA-first: Stage 1 found {r['da_target']:,.3f} expected DA enrollees. Stage 2 maximizes tuition revenue while preserving that DA level. Stage 3 seeks a pool-proportional male/female split while preserving Stage 2 revenue within numerical tolerance; revenue can improve within the Stage 2 optimization gap.")
     else:
         st.info("Unavailable because no feasible plan was found.")
 if not r["ok"]:
@@ -284,9 +285,10 @@ with verification:
             "delta_lower_bound":st.column_config.NumberColumn("Tuition Revenue Change Lower Bound",format="dollar"),
             "delta_upper_bound":st.column_config.NumberColumn("Tuition Revenue Change Upper Bound",format="dollar"),
             "optimal":"Optimal"})
-        st.caption("Delta bounds use solver objective bounds from both runs. Differences inside that interval are unresolved at the solver tolerance; the displayed delta is not an exact marginal value.")
+        st.caption("Revenue-change intervals use the feasible revenue and solver upper bound from each run. They are shown only when both DA-first stages are certified and both plans pass independent checks. An interval spanning zero leaves the direction unresolved. The displayed delta is a scenario estimate, not an exact marginal value.")
         seat_rows=r["discrete_changes"][r["discrete_changes"].change=="program_seats +1"]
-        if len(seat_rows) and seat_rows.delta_receipts.iloc[0] < 0:
+        if (len(seat_rows) and seat_rows.bounds_valid.iloc[0]
+                and seat_rows.delta_upper_bound.iloc[0] < 0):
             st.info(f"Adding one DA seat lowers tuition revenue by ${-seat_rows.delta_receipts.iloc[0]:,.0f} here. "
                     "This is the cost of the DA-first rule, not an error: the model must fill the extra DA seat, "
                     "and that student can bring in less than the General Admit student they replace within the bed limit.")
@@ -437,7 +439,7 @@ with about_tab:
     st.latex(r"D^* = \max \sum_{g} y_{g,DA}\,a_{g,DA}")
     st.write("Stage 2 (tuition revenue, with DA held at the Stage 1 level):")
     st.latex(r"\max \sum_{g,t} T_{g,t}\,y_{g,t}\,a_{g,t} \quad \text{s.t.} \quad \sum_{g} y_{g,DA}\,a_{g,DA} \ge D^*")
-    st.write("Stage 3 (tie-break, with tuition revenue held at the Stage 2 value R* and DA at D*): split each residency's expected enrollment between men (M) and women (F) in proportion to their applicant pools P.")
+    st.write("Stage 3 (tie-break, with revenue at least the Stage 2 value R* within numerical tolerance and DA at D*): split each residency's expected enrollment between men (M) and women (F) in proportion to their applicant pools P.")
     st.latex(r"\min \sum_{t}\sum_{(M,F)} \left|\frac{P_F\,y_{M,t}a_{M,t} - P_M\,y_{F,t}a_{F,t}}{P_M+P_F}\right| \quad \text{s.t.} \quad \text{revenue} \ge R^*")
     st.write("For each group: GA consideration pool = total applicants − DA offers. GA offers + waitlisted + denied = GA consideration pool. All offers, consideration pools, and denied counts are nonnegative integers. Male and female expected enrollment is explicitly constrained nonnegative. Expected enrollment is yield times offers. Enforce expected bed and DA seat capacity and per-tier composition targets. After solving, the waitlist is filled from applicants not offered, up to the waitlist target; the rest are denied. An optional minimum group share requires each of the four groups to make up at least that share of DA and of GA expected enrollment.")
     st.write("All counts, yields, capacities, and targets are illustrative assumptions. The tuition amounts are published 2026–27 full-time annual tuition and mandatory fees; mapping DA to Business and GA to Base is assumed. Scholarships, retention, COF funding, institutional costs, and housing revenue are not modeled.")

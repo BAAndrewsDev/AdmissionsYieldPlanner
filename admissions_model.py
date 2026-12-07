@@ -111,6 +111,10 @@ def build(data, p, pools, wait, env, continuous=False, proportional=False,
     m = gp.Model("admissions", env=env)
     m.Params.TimeLimit = 20
     m.Params.MIPGap = 1e-4
+    if stage == "da":
+        # A loose first-stage gap can change the feasible set of every later stage.
+        m.Params.MIPGap = 0
+        m.Params.MIPGapAbs = 1e-7
     m.Params.Threads = 2
     m.Params.DualReductions = 0
     a = m.addVars(GROUPS, TIERS, lb=0, vtype=GRB.CONTINUOUS if continuous else GRB.INTEGER,
@@ -246,6 +250,8 @@ def solve(frame, settings, diagnostics=True):
             s1.optimize()
             result.update(status=STATUS.get(s1.Status,str(s1.Status)),
                           stage1_optimal=s1.Status==GRB.OPTIMAL, runtime=s1.Runtime)
+            if s1.SolCount:
+                result["da_upper_bound"]=s1.ObjBound
             if not s1.SolCount:
                 if s1.Status==GRB.INFEASIBLE:
                     s1.computeIIS()
@@ -288,7 +294,7 @@ def solve(frame, settings, diagnostics=True):
                 else:
                     result["warnings"].append("The Stage 3 tie-break found no solution; the Stage 2 plan is shown unchanged.")
             if not result["stage3_optimal"] and "balance_deviation" in result:
-                result["warnings"].append("The Stage 3 tie-break stopped before proving the most balanced split; tuition revenue is unaffected.")
+                result["warnings"].append("The Stage 3 tie-break stopped before proving the most balanced split; the plan must still preserve Stage 2 revenue within numerical tolerance.")
             checks=audit(data,p,pools,wait,counts,da_target)
             final_revenue=sum(float(data.loc[(g,t),"annual_tuition"])*float(data.loc[(g,t),"yield_rate"])
                               *round(counts[g,t]) for g in GROUPS for t in TIERS)
@@ -348,11 +354,13 @@ def solve(frame, settings, diagnostics=True):
                 if key.startswith("minimum") and q[key] > 1:
                     continue
                 other=solve(frame,q,diagnostics=False)
+                bounds_valid=(result["stage1_optimal"] and other.get("stage1_optimal",False)
+                              and other["ok"])
                 changes.append(dict(change=("In-state minimum +1 percentage point" if key.startswith("minimum") else key+" +1"),
                     status=other["status"],delta_receipts=other.get("revenue",float("nan"))-result["revenue"],
-                    delta_lower_bound=other.get("revenue",float("nan"))-result["objective_upper_bound"],
-                    delta_upper_bound=other.get("objective_upper_bound",float("nan"))-result["revenue"],
-                    optimal=other["optimal"]))
+                    delta_lower_bound=other["revenue"]-result["objective_upper_bound"] if bounds_valid else float("nan"),
+                    delta_upper_bound=other["objective_upper_bound"]-result["revenue"] if bounds_valid else float("nan"),
+                    bounds_valid=bounds_valid,optimal=other["optimal"]))
             offer_receipts=[]
             for label,groups,tier in (
                     ("In-state DA offer",("IM","IF"),"DA"),
@@ -367,7 +375,7 @@ def solve(frame, settings, diagnostics=True):
                     expected_receipts_per_offer=expected_receipts_per_offer))
             result["discrete_changes"]=pd.DataFrame(changes)
             result["offer_receipts"]=pd.DataFrame(offer_receipts)
-            result["applicant_evaluation_version"]=2
+            result["applicant_evaluation_version"]=3
             # Benchmark follows the same DA-first rule within the proportional policy.
             with build(data,p,pools,wait,env,proportional=True,stage="da")[0] as b1:
                 b1.optimize()

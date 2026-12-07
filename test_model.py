@@ -22,10 +22,12 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(int(r["plan"].waitlisted.sum()),1500)
         self.assertTrue((r["plan"][["da_offers","ga_offers","waitlisted","denied"]].sum(axis=1)==r["plan"].total_applicants).all())
         self.assertGreaterEqual(r["lp_bound"]+1e-5,r["revenue"])
-        # Stage 1 uses a 0.01% MIP gap, so independently solved policies
-        # can differ slightly in DA enrollment within that tolerance.
-        da_tolerance=max(1e-5,self.p["program_seats"]*1e-4)
-        self.assertLessEqual(r["benchmark_da_enrollment"],r["da_enrollment"]+da_tolerance)
+        self.assertAlmostEqual(r["da_target"],699.99,places=5)
+        self.assertLessEqual(r["da_upper_bound"]-r["da_target"],1e-6)
+        self.assertLessEqual(r["benchmark_da_enrollment"],r["da_enrollment"]+1e-5)
+        self.assertTrue(r["discrete_changes"].bounds_valid.all())
+        self.assertTrue((r["discrete_changes"].delta_lower_bound <= r["discrete_changes"].delta_receipts+1e-5).all())
+        self.assertTrue((r["discrete_changes"].delta_upper_bound >= r["discrete_changes"].delta_receipts-1e-5).all())
         if abs(r["benchmark_da_enrollment"]-r["da_enrollment"])<1e-5:
             self.assertLessEqual(r["benchmark_revenue"],r["revenue"]+max(1e-5,r["lp_bound"]*1e-4))
 
@@ -55,6 +57,55 @@ class ModelTests(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertEqual(r["status"],"Infeasible")
         self.assertTrue(r["conflicts"])
+
+    def small_scenario(self, **overrides):
+        self.p.update(applicant_pools=dict(IM=4,IF=8,OM=4,OF=8),
+            beds=12,program_seats=6,waitlist_share=0.,
+            minimum_in_state_share_per_tier=0.,female_share_lower_per_tier=0.,
+            female_share_upper_per_tier=1.)
+        self.p.update(overrides)
+        self.data["yield_rate"]=1.
+        self.data["annual_tuition"]=10.
+        return solve(self.data,self.p,False)
+
+    def test_balance_preserves_priorities_and_matches_unequal_pools(self):
+        r=self.small_scenario()
+        self.assertTrue(r["ok"])
+        self.assertTrue(r["stage3_optimal"])
+        self.assertAlmostEqual(r["da_enrollment"],6.)
+        self.assertAlmostEqual(r["stage2_revenue"],120.)
+        self.assertAlmostEqual(r["revenue"],120.)
+        self.assertAlmostEqual(r["balance_deviation"],0.)
+        e=r["detail"].set_index(["group","tier"]).expected_enrolled
+        for t in TIERS:
+            for male,female in [("IM","IF"),("OM","OF")]:
+                self.assertAlmostEqual(e[female,t],2*e[male,t])
+
+    def test_group_minimum_enforced_in_both_nonempty_tiers(self):
+        r=self.small_scenario(minimum_group_share_per_tier=.25,beds=16,program_seats=8)
+        self.assertTrue(r["ok"])
+        for tier in TIERS:
+            e=r["detail"].query("tier == @tier").expected_enrolled
+            self.assertGreater(e.sum(),0)
+            self.assertTrue((abs(e-e.sum()/4)<1e-6).all())
+        self.assertTrue(r["checks"].passed.all())
+
+    def test_waitlist_does_not_reserve_applicants(self):
+        r=self.small_scenario(applicant_pools=dict.fromkeys(GROUPS,2),beds=8,
+                              program_seats=4,waitlist_share=1.)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["expected_enrollment"],8)
+        self.assertEqual(r["plan"].waitlisted.sum(),0)
+        self.assertEqual(r["plan"].denied.sum(),0)
+
+    def test_waitlist_uses_only_remaining_applicants(self):
+        r=self.small_scenario(applicant_pools=dict.fromkeys(GROUPS,2),beds=4,
+                              program_seats=2,waitlist_share=1.)
+        self.assertTrue(r["ok"])
+        plan=r["plan"]
+        self.assertEqual(plan.waitlisted.sum(),4)
+        self.assertEqual(plan.denied.sum(),0)
+        self.assertTrue((plan.waitlisted == plan.total_applicants-plan.da_offers-plan.ga_offers).all())
 
     def test_empty_class_is_explained(self):
         self.p.update(beds=0)
