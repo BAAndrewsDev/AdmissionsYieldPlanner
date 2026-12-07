@@ -123,10 +123,11 @@ IIS reports one conflicting subset, not necessarily a unique explanation.
 
 LP capacity duals are continuous-model local sensitivities, not integer
 shadow prices. Integer re-solves compare one-bed/one-seat changes and a
-one-point in-state-target change. The applicant-additions evaluation reports
-expected tuition revenue per additional offer (yield × tuition), weighted by
-the current male/female applicant shares. It is separate from the integer
-re-solves and does not include capacity effects. MIP objective-bound intervals
+one-point in-state-target change. Expected Tuition Receipts per Offer reports
+yield × annual tuition and fees, weighted by the current male/female applicant
+mix. This is a per-offer receipt estimate before capacity and policy effects,
+not a formal LP reduced cost or the optimized revenue change from adding an
+applicant. It is separate from the integer re-solves. MIP objective-bound intervals
 are shown for the re-solves.
 
 The proportional benchmark uses common admission fractions across groups

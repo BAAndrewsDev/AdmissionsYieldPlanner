@@ -66,7 +66,7 @@ if "last" in st.session_state:
     previous_result = st.session_state["last"][0]
     if previous_result.get("ok") and ("ga_consideration_pool" not in previous_result["plan"]
                                       or "da_target" not in previous_result
-                                      or previous_result.get("applicant_evaluation_version") != 1):
+                                      or previous_result.get("applicant_evaluation_version") != 2):
         st.session_state.pop("last", None)
         st.session_state.pop("sweep", None)
         st.info("The model has been updated since your last solve. Please solve again with the updated inputs.")
@@ -290,12 +290,12 @@ with verification:
             st.info(f"Adding one DA seat lowers tuition revenue by ${-seat_rows.delta_receipts.iloc[0]:,.0f} here. "
                     "This is the cost of the DA-first rule, not an error: the model must fill the extra DA seat, "
                     "and that student can bring in less than the General Admit student they replace within the bed limit.")
-    if "applicant_changes" in r:
-        st.markdown("**Applicant additions evaluation**")
-        st.dataframe(r["applicant_changes"],hide_index=True,width="stretch",column_config={
-            "change":"Applicant Addition",
-            "reduced_cost":st.column_config.NumberColumn("Reduced Cost (Net Revenue per +1 Unit)",format="dollar")})
-        st.caption("Each row is the expected tuition revenue from one additional offer in that residency and tier (yield × annual tuition), weighted by the current male/female applicant mix. This is the unit revenue contribution before capacity effects, not a solver variable's formal LP reduced cost.")
+    if "offer_receipts" in r:
+        st.markdown("**Expected Tuition Receipts per Offer**")
+        st.dataframe(r["offer_receipts"],hide_index=True,width="stretch",column_config={
+            "offer_category":"Offer Category",
+            "expected_receipts_per_offer":st.column_config.NumberColumn("Expected Receipts per Offer ($)",format="dollar")})
+        st.caption("Calculated as enrollment yield × annual tuition and fees, weighted by the current male/female applicant mix. This shows the expected receipts associated with one offer before capacity and policy constraints. It does not measure the change in optimized revenue from adding an applicant.")
     if "benchmark_revenue" in r:
         st.markdown("**Benchmark policy**")
         benchmark_text=f"Proportional-admissions benchmark tuition revenue: ${r['benchmark_revenue']:,.0f}; difference: ${r['revenue']-r['benchmark_revenue']:,.0f}."

@@ -353,20 +353,21 @@ def solve(frame, settings, diagnostics=True):
                     delta_lower_bound=other.get("revenue",float("nan"))-result["objective_upper_bound"],
                     delta_upper_bound=other.get("objective_upper_bound",float("nan"))-result["revenue"],
                     optimal=other["optimal"]))
-            applicant_changes=[]
+            offer_receipts=[]
             for label,groups,tier in (
-                    ("In-state DA applicant +1",("IM","IF"),"DA"),
-                    ("In-state GA applicant +1",("IM","IF"),"GA"),
-                    ("Out-of-state DA applicant +1",("OM","OF"),"DA"),
-                    ("Out-of-state GA applicant +1",("OM","OF"),"GA")):
+                    ("In-state DA offer",("IM","IF"),"DA"),
+                    ("In-state GA offer",("IM","IF"),"GA"),
+                    ("Out-of-state DA offer",("OM","OF"),"DA"),
+                    ("Out-of-state GA offer",("OM","OF"),"GA")):
                 total_pool=sum(pools[g] for g in groups)
                 weights={g:(pools[g]/total_pool if total_pool else 1/len(groups)) for g in groups}
-                per_offer_revenue=sum(weights[g]*float(data.loc[(g,tier),"yield_rate"])
+                expected_receipts_per_offer=sum(weights[g]*float(data.loc[(g,tier),"yield_rate"])
                     *float(data.loc[(g,tier),"annual_tuition"]) for g in groups)
-                applicant_changes.append(dict(change=label,reduced_cost=per_offer_revenue))
+                offer_receipts.append(dict(offer_category=label,
+                    expected_receipts_per_offer=expected_receipts_per_offer))
             result["discrete_changes"]=pd.DataFrame(changes)
-            result["applicant_changes"]=pd.DataFrame(applicant_changes)
-            result["applicant_evaluation_version"]=1
+            result["offer_receipts"]=pd.DataFrame(offer_receipts)
+            result["applicant_evaluation_version"]=2
             # Benchmark follows the same DA-first rule within the proportional policy.
             with build(data,p,pools,wait,env,proportional=True,stage="da")[0] as b1:
                 b1.optimize()
