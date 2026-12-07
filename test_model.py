@@ -12,17 +12,25 @@ class ModelTests(unittest.TestCase):
         self.data,self.p=defaults()
 
     def test_default_checks_and_accounting(self):
+        self.assertEqual(self.p["applicant_pools"],dict(IM=3000,IF=3750,OM=3750,OF=4500))
+        self.assertEqual(sum(self.p["applicant_pools"].values()),15000)
+        self.assertEqual(self.p["applicant_pool_total"],15000)
         r=solve(self.data,self.p)
         self.assertTrue(r["optimal"])
         self.assertTrue(r["checks"].passed.all())
-        self.assertEqual(int(r["plan"].applicants.sum()),15000)
+        self.assertEqual(int(r["plan"].total_applicants.sum()),15000)
         self.assertEqual(int(r["plan"].waitlisted.sum()),1500)
-        self.assertTrue((r["plan"][["direct_admits","general_admits","waitlisted","denied"]].sum(axis=1)==r["plan"].applicants).all())
+        self.assertTrue((r["plan"][["da_offers","ga_offers","waitlisted","denied"]].sum(axis=1)==r["plan"].total_applicants).all())
         self.assertGreaterEqual(r["lp_bound"]+1e-5,r["revenue"])
-        self.assertLessEqual(r["benchmark_revenue"],r["revenue"]+max(1e-5,r["lp_bound"]*1e-4))
+        # Stage 1 uses a 0.01% MIP gap, so independently solved policies
+        # can differ slightly in DA enrollment within that tolerance.
+        da_tolerance=max(1e-5,self.p["program_seats"]*1e-4)
+        self.assertLessEqual(r["benchmark_da_enrollment"],r["da_enrollment"]+da_tolerance)
+        if abs(r["benchmark_da_enrollment"]-r["da_enrollment"])<1e-5:
+            self.assertLessEqual(r["benchmark_revenue"],r["revenue"]+max(1e-5,r["lp_bound"]*1e-4))
 
     def test_tiny_instance_against_exhaustive_enumeration(self):
-        self.data["applicants"]=1
+        self.p["applicant_pools"]=dict.fromkeys(GROUPS,1)
         self.data["yield_rate"]=1.
         self.data["annual_tuition"]=self.data.tier.map({"GA":10.,"DA":20.})
         self.p.update(beds=2,program_seats=1,waitlist_share=0.,
@@ -55,10 +63,10 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(r["expected_enrollment"],0)
         self.assertTrue(r["warnings"])
 
-    def test_missing_tuition_and_duplicate_pool_rejected(self):
+    def test_missing_tuition_and_repeated_pool_column_rejected(self):
         bad=self.data.copy();bad.loc[0,"annual_tuition"]=float("nan")
         with self.assertRaises(ValueError):solve(bad,self.p)
-        bad=self.data.copy();bad.loc[0,"applicants"]+=1
+        bad=self.data.copy();bad["applicants"]=3000
         with self.assertRaises(ValueError):solve(bad,self.p)
 
     def test_yield_and_gender_bounds_rejected(self):

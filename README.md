@@ -61,9 +61,8 @@ a 10% waitlist target, at least 55% in-state per tier, a 45-55% female band
 per tier, and no minimum share per group (0%, off by default). The app reads
 the original pools from `data/applicant_pools.csv`, rates from
 `data/tier_inputs.csv`, and settings from `data/scenario_settings.json`.
-These are the original small baseline inputs, not yields calculated from
-the large synthetic dataset. The previously described 12,000-applicant
-"even baseline" is not the default supplied in this branch.
+These small baseline inputs define the default 15,000-applicant scenario;
+the yields are assumptions rather than estimates from the large synthetic dataset.
 This app's data folder contains the completed dataset used by the model.
 
 ## Model
