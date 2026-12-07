@@ -1,4 +1,4 @@
-# Admissions Yield Planner
+# Enrollment Projection Planner
 
 Standalone Track B classroom application using Python, Gurobi, and Streamlit.
 
@@ -45,16 +45,70 @@ All applicant counts, yield rates, capacities, composition targets, and
 the assumption that every enrollee needs a bed are hypothetical. This is
 not an individual admissions system or a statement of university policy.
 
-`data/admissions_inputs.csv` has eight group-tier rows. Applicant counts
-repeat across tiers for convenience but are shared: 15,000 unique applicants,
-not 30,000. Half-up rounding applies to each group's waitlist once; 10%
-reserves 1,500 applicants. All rates and shares use fractions, not percentages.
+`data/applicant_pools.csv` stores each group's original `total_applicants`
+once (four rows). `data/tier_inputs.csv` stores yields and tuition for the
+eight group-tier combinations, without repeated applicant counts.
+The older `data/admissions_inputs.csv` is retained as a legacy snapshot and
+is no longer read by the app. The waitlist target uses half-up rounding of
+each group's pool once; a 10% target allows up to 1,200 waitlisted applicants. All rates and shares use fractions, not percentages
+in the data files; the app shows yields as percentages.
+
+Default "even baseline" (set 2026-12-06, illustrative): 1,000 in-state male,
+1,000 in-state female, 5,000 out-of-state male and 5,000 out-of-state female
+applicants (12,000 total). Yields are 40% DA / 30% GA for in-state groups and
+10% DA / 5% GA for out-of-state groups. Settings are 1,000 beds, 500 Direct
+Admit seats, 10% waitlist, at least 50% in-state per tier, a 50-55% female
+band per tier, and no minimum share per group (0%, off by default). The app's sidebar
+reads these defaults from `data/scenario_settings.json`.
 This app's data folder contains the completed dataset used by the model.
 
 ## Model
 
-Integer admits a[g,t] maximize sum(tuition[g,t] * yield[g,t] * a[g,t]).
-Each group's DA plus GA admits cannot exceed its pool minus waitlist.
+Integer admits a[g,t] are chosen DA-first, then to maximize sum(tuition[g,t] * yield[g,t] * a[g,t]).
+All applicants initially enter one pool per group. Define a nonnegative
+integer GA consideration count q[g] = total_applicants[g] - DA_offers[g].
+The optimization requires GA_offers[g] <= q[g]; nothing is reserved for the
+waitlist. After solving, the waitlist is filled only from applicants not
+offered: waitlisted[g] = min(target[g], q[g] - GA_offers[g]), and denied[g]
+is the remainder. The waitlist therefore never holds applicants back from GA,
+and GA_offers[g] + waitlisted[g] + denied[g] = q[g].
+Consequently DA offers + GA offers + waitlisted + denied equals the original
+pool. The GA consideration count is an output, not an independent input.
+It includes everyone without a DA offer; GA offers, waitlist and denials
+are the subsequent mutually exclusive outcomes. A DA offer that is declined
+does not return to the GA pool in this single-round model.
+
+DA-first priority: applicants move through Direct Admit consideration,
+then General Admit consideration, then waitlist or denial, so the model
+solves in two stages. Stage 1 maximizes expected DA enrollment,
+sum(yield[g,DA] * a[g,DA]), subject to every constraint below. Stage 2
+maximizes expected tuition-and-fee receipts while holding DA expected
+enrollment at the Stage 1 level (constraint `da_priority`). GA therefore
+receives only the overflow after DA is filled as far as the policies allow.
+An independent check confirms the final plan keeps DA at that level. The
+LP relaxation and the proportional benchmark use the same DA-first rule.
+
+Stage 3 tie-break: within each residency, men and women pay the same tuition,
+so many plans tie at the Stage 2 revenue and the solver would otherwise pick
+an arbitrary extreme (for example, zeroing one gender in a tier). Stage 3
+holds tuition revenue at the Stage 2 value (constraint `revenue_hold`) and
+DA at the Stage 1 level, then minimizes, for each residency and tier, the
+distance of the male/female expected enrollment split from the split of
+their applicant pools. It never lowers revenue; an independent check confirms
+the final plan keeps the Stage 2 tuition revenue. Other rules (female band,
+in-state minimum, capacity, group minimum) are never relaxed by it.
+
+Optional minimum group share (`minimum_group_share_per_tier`, default 0):
+each group must make up at least this share of each tier's expected
+enrollment, so expected[g,t] >= share * expected_total[t] for every group
+in both DA and GA (constraints `group_min_{g}_{t}`). It scales with
+capacity, ranges from 0 (off) to 0.25 (equal shares), and prevents a
+group from being excluded from a tier. An empty tier still satisfies it.
+All individual male/female admit variables already have lower bound zero.
+Named non-negativity constraints additionally make these restrictions
+explicit for every group/tier and male/female expected-enrollment total.
+Independent result checks verify that GA consideration, GA allocations,
+denials and male/female enrollment cannot be negative.
 Expected total enrollment cannot exceed beds. Expected DA enrollment cannot
 exceed program seats. Enforce in-state minimum and female lower/upper shares
 on expected enrollment within each tier. Denied equals the remaining pool.
@@ -103,3 +157,30 @@ raise the in-state minimum, and compare saved scenarios. Demonstrate a
 minimum enrollment above bed capacity to show infeasibility handling.
 Finalize the 3–5-page memo, 10–15-minute recording, and factual AI-use
 statement separately before the Track B submission.
+
+## Synthetic admissions dataset
+
+[`data/synthetic_admissions_dataset_v2/`](data/synthetic_admissions_dataset_v2/README.md)
+contains 75,000 explicitly synthetic applicants across five simulated cycles,
+20 applicant-flow summaries, and yields for all eight group/tier combinations.
+The original pool appears once per group; GA consideration is the remainder
+after DA offers. The package includes assumptions and a seeded generator.
+These are not historical CU admissions records or evidence of yield accuracy.
+
+The app continues to use its baseline inputs by default. To solve a separate
+synthetic scenario through the backend:
+
+```python
+import json
+from pathlib import Path
+import pandas as pd
+from admissions_model import solve
+
+folder = Path(__file__).resolve().parent / "data/synthetic_admissions_dataset_v2"
+frame = pd.read_csv(folder / "synthetic_model_inputs.csv")
+settings = json.loads((folder / "synthetic_scenario_settings.json").read_text())
+result = solve(frame, settings)
+```
+
+Save this snippet as a Python file in the app folder. The four original
+applicant pools are supplied through settings, not repeated on tier rows.
