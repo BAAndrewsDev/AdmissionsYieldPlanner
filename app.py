@@ -208,7 +208,7 @@ cols=results.columns(3)
 cols[0].metric("Expected enrollment (average) / beds",f"{r['expected_enrollment']:,.1f} / {p['beds']:,}")
 cols[1].metric("DA expected enrollment (average) / seats",f"{r['da_enrollment']:,.1f} / {p['program_seats']:,}")
 cols[2].metric("Total Applicant Pool",f"{sum(p['applicant_pools'].values()):,.0f}")
-plan_tab,compare_tab,about_tab=results.tabs(["Admissions plan","Compare scenarios","Model and assumptions"])
+plan_tab,compare_tab,sweep_tab,about_tab=results.tabs(["Admissions plan","Compare scenarios","Capacity sweep","Model and assumptions"])
 with plan_tab:
     st.subheader("Number of Admits by Group/Tier")
     plan_display=r["plan"].copy()
@@ -395,6 +395,43 @@ with compare_tab:
                 "group_minimum":st.column_config.NumberColumn("Group Minimum",format="%.0f%%"),
                 "minimum_enrollment":st.column_config.NumberColumn("Minimum Enrollment",format="%.0f")})
     st.caption("Saved rows are snapshots from completed solves. They do not update when you change inputs. For a fair comparison, change one or two inputs at a time.")
+with sweep_tab:
+    capacity_labels={"beds":"Beds","program_seats":"DA Program Seats"}
+    chosen=st.selectbox("Vary capacity",["beds","program_seats"],format_func=capacity_labels.get)
+    st.caption("Re-solve at 80%, 100%, and 120% of the last submitted capacity, keeping all other submitted inputs fixed. Each scenario uses the same DA-first, revenue, and balancing stages as the main plan.")
+    if st.button("Run three capacity scenarios"):
+        scenarios=[]
+        st.session_state.pop("sweep",None)
+        try:
+            with st.spinner("Solving three capacity scenarios…"):
+                for scale in [.8,1.,1.2]:
+                    q=deepcopy(p)
+                    q[chosen]=int(round(p[chosen]*scale))
+                    other=solve(frame,q,diagnostics=False)
+                    scenarios.append(dict(capacity=q[chosen],status=other["status"],
+                        optimal=other["optimal"],
+                        receipts=other.get("revenue") if other["ok"] else None,
+                        expected_enrolled=other.get("expected_enrollment") if other["ok"] else None,
+                        da_enrolled=other.get("da_enrollment") if other["ok"] else None))
+            st.session_state["sweep"]=(chosen,pd.DataFrame(scenarios))
+        except (ValueError,KeyError,TypeError,gp.GurobiError) as exc:
+            st.error(f"Could not complete capacity sweep: {exc}")
+    if "sweep" in st.session_state:
+        which,table=st.session_state.sweep
+        which_label=capacity_labels[which]
+        st.write(f"Completed sweep of {which_label}")
+        st.dataframe(table,hide_index=True,width="stretch",column_config={
+            "capacity":which_label,"status":"Solver Status","optimal":"Optimal Within Tolerance",
+            "receipts":st.column_config.NumberColumn("Expected Tuition Receipts",format="dollar"),
+            "expected_enrolled":st.column_config.NumberColumn("Expected Enrollment",format="%.1f"),
+            "da_enrolled":st.column_config.NumberColumn("DA Expected Enrollment",format="%.1f")})
+        certified=table[table.optimal & table.receipts.notna()]
+        if len(certified):
+            st.line_chart(certified.set_index("capacity")[["receipts"]].rename(columns={"receipts":"Expected Tuition Receipts"}),
+                x_label=which_label,y_label="Expected Tuition Receipts ($)")
+        if not table.optimal.all():
+            st.warning("Some scenarios were infeasible or did not certify optimality. Check their statuses; only certified results are plotted.")
+        st.caption("These are scenario results, not per-offer receipts or LP shadow prices. More DA seats can reduce receipts under DA-first priority because filling DA takes precedence over revenue.")
 with about_tab:
     st.write("Stage 1 (Direct Admit first):")
     st.latex(r"D^* = \max \sum_{g} y_{g,DA}\,a_{g,DA}")

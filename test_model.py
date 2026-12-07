@@ -87,10 +87,29 @@ class InterfaceTests(unittest.TestCase):
         next(b for b in at.button if b.label=="Run three capacity scenarios").click().run()
         self.assertFalse(at.exception)
         self.assertEqual(len(at.session_state["sweep"][1]),3)
+        which,table=at.session_state["sweep"]
+        self.assertEqual(which,"beds")
+        self.assertEqual(table.capacity.tolist(),[800,1000,1200])
+        self.assertTrue(table.optimal.all())
+        self.assertTrue(table.receipts.notna().all())
+        base_result,base_frame,base_settings,_=at.session_state["last"]
+        next(s for s in at.selectbox if s.label=="Vary capacity").set_value("program_seats").run()
+        next(b for b in at.button if b.label=="Run three capacity scenarios").click().run()
+        self.assertFalse(at.exception)
+        which,table=at.session_state["sweep"]
+        self.assertEqual(which,"program_seats")
+        self.assertEqual(table.capacity.tolist(),[560,700,840])
+        for row in table.itertuples():
+            direct=solve(base_frame,dict(base_settings,program_seats=row.capacity),False)
+            self.assertAlmostEqual(row.da_enrolled,direct["da_enrollment"],delta=1e-5)
+            self.assertAlmostEqual(row.receipts,direct["revenue"],delta=max(1e-5,direct["revenue"]*1e-4))
+        self.assertIn("offer_receipts",at.session_state["last"][0])
+        self.assertTrue(any("Expected Tuition Receipts per Offer" in m.value for m in at.markdown))
         next(n for n in at.number_input if n.label=="Minimum expected enrollment (optional)").set_value(2000.)
         next(b for b in at.button if b.label=="Solve admissions plan").click().run()
         self.assertFalse(at.exception)
         self.assertTrue(any("Infeasible" in e.value for e in at.error))
+        self.assertNotIn("sweep",at.session_state)
 
 
 if __name__=="__main__":unittest.main()

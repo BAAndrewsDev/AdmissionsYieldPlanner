@@ -146,7 +146,7 @@ come from live solves.
   feasibility checks, LP shadow prices for capacity and residency applicant
   pools, marginal re-solves, and benchmark.
 - `app.py`: editable inputs, plan and exports, limits, saved scenario
-  comparisons, model verification, and model explanations.
+  comparisons, capacity sweeps, model verification, and model explanations.
 - `test_model.py`: independent enumeration, accounting, status, validation,
   monotonicity, and Streamlit interaction tests.
 
@@ -166,6 +166,13 @@ raise the in-state minimum, and compare saved scenarios. Demonstrate a
 minimum enrollment above bed capacity to show infeasibility handling.
 Finalize the 3–5-page memo, 10–15-minute recording, and factual AI-use
 statement separately before the Track B submission.
+
+The Capacity sweep tab re-solves at 80%, 100%, and 120% of the selected
+submitted bed or DA-seat capacity. Other inputs are fixed, and every solve
+uses the same DA-first, revenue, and balancing stages as the main plan.
+Statuses are shown for all scenarios; only certified results are plotted.
+The separate Expected Tuition Receipts per Offer table is unchanged. A sweep
+of DA seats need not increase revenue because DA enrollment has priority.
 
 ## Synthetic admissions dataset
 
