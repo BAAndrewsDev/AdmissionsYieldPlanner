@@ -62,8 +62,9 @@ per tier, and no minimum share per group (0%, off by default). The app reads
 the original pools from `data/applicant_pools.csv`, rates from
 `data/tier_inputs.csv`, and settings from `data/scenario_settings.json`.
 These small baseline inputs define the default 15,000-applicant scenario;
-the yields are assumptions rather than estimates from the large synthetic dataset.
-This app's data folder contains the completed dataset used by the model.
+the applicant counts and yields are illustrative assumptions, not estimates
+from historical applicant records. All inputs needed to run this scenario
+are included in the repository. No large applicant-level dataset is required.
 
 ## Model
 
@@ -173,29 +174,16 @@ Statuses are shown for all scenarios; only certified results are plotted.
 The separate Expected Tuition Receipts per Offer table is unchanged. A sweep
 of DA seats need not increase revenue because DA enrollment has priority.
 
-## Synthetic admissions dataset
+## Included data files
 
-[`data/synthetic_admissions_dataset_v2/`](data/synthetic_admissions_dataset_v2/README.md)
-contains 75,000 explicitly synthetic applicants across five simulated cycles,
-20 applicant-flow summaries, and yields for all eight group/tier combinations.
-The original pool appears once per group; GA consideration is the remainder
-after DA offers. The package includes assumptions and a seeded generator.
-These are not historical CU admissions records or evidence of yield accuracy.
+| File | Purpose |
+|---|---|
+| `data/applicant_pools.csv` | Four original group counts totaling 15,000 applicants. |
+| `data/tier_inputs.csv` | Eight group-tier rows with assumed yields and annual tuition-and-fee amounts. |
+| `data/scenario_settings.json` | Default capacities, policy targets, and assumption metadata. |
+| `data/tuition_sources.json` | Published tuition source and scope; documentation rather than a live data feed. |
+| `data/admissions_inputs.csv` | Legacy snapshot; not loaded by the app. |
 
-The app continues to use its baseline inputs by default. To solve a separate
-synthetic scenario through the backend:
-
-```python
-import json
-from pathlib import Path
-import pandas as pd
-from admissions_model import solve
-
-folder = Path(__file__).resolve().parent / "data/synthetic_admissions_dataset_v2"
-frame = pd.read_csv(folder / "synthetic_model_inputs.csv")
-settings = json.loads((folder / "synthetic_scenario_settings.json").read_text())
-result = solve(frame, settings)
-```
-
-Save this snippet as a Python file in the app folder. The four original
-applicant pools are supplied through settings, not repeated on tier rows.
+The previously proposed 75,000-record synthetic dataset is not included in
+this branch or used by the application. Experiments use the included
+aggregate inputs, with scenario changes entered through the app's controls.
